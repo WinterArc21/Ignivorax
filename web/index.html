@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ignivorax</title>
+<meta name="claude:search" content="An animated 3D model of the Ignivorax, an original invented predatory dinosaur creature with a head crest, throat wattle and back sail. It walks through a misty night jungle and roars. Orbit it, toggle rain and sound, and view cinematic renders.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#e9e4da;--dim:#93a5a8;--ember:#ff7a2e;--panel:rgba(8,16,19,.72)}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b171c;color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+canvas{display:block;touch-action:none}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid rgba(233,228,218,.18);border-radius:999px;padding:9px 15px;cursor:pointer}
+button:hover{border-color:var(--ember)}button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+button[aria-pressed="true"]{border-color:var(--ember);color:var(--ember)}
+button.roar{background:var(--ember);border-color:var(--ember);color:#160a02;font-weight:700}
+@media (max-width:520px){button{padding:7px 11px;font-size:13px}nav{gap:6px}}
+</style>
+</head>
+<body>
+<style>
+header{position:fixed;left:20px;top:16px;pointer-events:none;text-shadow:0 2px 12px #000}
+h1{margin:0;font:800 clamp(24px,5vw,44px)/1 Georgia,serif;letter-spacing:.14em}
+header p{margin:6px 0 0;color:var(--dim)}
+nav{position:fixed;left:0;right:0;bottom:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:0 10px}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--dim);pointer-events:none}
+</style>
+<header><h1>IGNIVORAX</h1><p>An original engineered apex predator · drag to orbit, scroll to zoom</p></header>
+<div id="load">Waking the animal…</div>
+<nav aria-label="Controls">
+  <button class="roar" id="roar">Roar</button>
+  <button id="walk" aria-pressed="true">Walk</button>
+  <button id="sound" aria-pressed="false">Sound</button>
+  <button data-view="full">Full body</button>
+  <button data-view="head">Head</button>
+  <button data-view="side">Profile</button>
+  <button id="spin" aria-pressed="false">Turntable</button>
+  <button id="rain" aria-pressed="true">Rain</button>
+  <button id="stills">Rendered stills</button>
+</nav>
+<style>
+#gallery{position:fixed;inset:0;background:rgba(3,8,10,.95);display:none;flex-direction:column;z-index:5}
+#gallery.open{display:flex}
+#strip{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+#strip figure{flex:0 0 100%;min-width:0;margin:0;display:grid;place-items:center;scroll-snap-align:center;padding:12px;box-sizing:border-box}
+#strip img{max-width:100%;max-height:calc(100vh - 100px)}
+#gallery div.bar{display:flex;gap:8px;justify-content:center;padding:12px}
+</style>
+<div id="gallery" role="dialog" aria-label="Rendered stills">
+  <div id="strip">
+    <figure><img src="hero.jpg" alt="The Ignivorax roaring in a misty night jungle"></figure>
+    <figure><img src="head.jpg" alt="Close-up of the Ignivorax head, jaws open"></figure>
+  </div>
+  <div class="bar"><button id="prev">Previous</button><button id="next">Next</button><button id="close">Back to 3D</button></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=s=>document.querySelector(s);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x17303a,0.033);
+const camera=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,0.1,300);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.minDistance=2.2;controls.maxDistance=34;controls.maxPolarAngle=Math.PI*0.53;controls.enablePan=false;
+
+// sky + reflections
+const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
+ vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:`varying vec3 d;void main(){float h=normalize(d).y;vec3 c=mix(vec3(.007,.020,.026),vec3(.050,.095,.108),smoothstep(0.,.2,h));c=mix(c,vec3(.004,.008,.016),smoothstep(.2,.7,h));gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+ gl_FragColor.rgb=mix(vec3(.090,.188,.227),gl_FragColor.rgb,smoothstep(.0,.22,h));
+ }`});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(150,32,16),skyMat));
+{const e=new THREE.Scene();e.add(new THREE.Mesh(new THREE.SphereGeometry(20,32,16),skyMat.clone()));
+ const card=(c,p,s)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(s,s),new THREE.MeshBasicMaterial({color:new THREE.Color(...c),side:THREE.DoubleSide}));m.position.set(...p);m.lookAt(0,0,0);e.add(m)};
+ card([3,2.2,1.5],[10,6,6],5);card([.8,1.5,2.4],[-9,5,-8],6);card([.3,.45,.55],[0,12,0],10);
+ scene.environment=new THREE.PMREMGenerator(renderer).fromScene(e,0.03).texture;scene.environmentIntensity=0.55;}
+
+// lights
+scene.add(new THREE.HemisphereLight(0x9cc4d2,0x3a2a1a,1.0));
+const key=new THREE.DirectionalLight(0xffcf9c,3.4);key.position.set(11,10,4);key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:40});key.shadow.bias=-0.0004;key.shadow.normalBias=0.04;scene.add(key);
+const rim=new THREE.DirectionalLight(0x6fb4ff,3.0);rim.position.set(-6,7,-10);scene.add(rim);
+const fill=new THREE.DirectionalLight(0xc6d8e6,2.1);fill.position.set(4,3,12);scene.add(fill);
+const glow=new THREE.PointLight(0xff7a2e,24,12,2);glow.position.set(6.8,.4,2.6);scene.add(glow);
+
+// ---------- the creature ----------
+const U={uBreath:{value:0},uTime:{value:0},uLo:{value:new THREE.Vector3()},uSize:{value:new THREE.Vector3()}};
+const NOISE=`
+vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+float cells(vec3 x){vec3 i=floor(x),f=fract(x),o=step(.5,f)-1.;float a=8.,b=8.;
+ for(int k=0;k<8;k++){vec3 g=o+vec3(k&1,(k>>1)&1,(k>>2)&1);vec3 r=g+h3(i+g)*.8+.1-f;float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}
+ return sqrt(b)-sqrt(a);}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+ return mix(mix(mix(h3(i).x,h3(i+vec3(1,0,0)).x,f.x),mix(h3(i+vec3(0,1,0)).x,h3(i+vec3(1,1,0)).x,f.x),f.y),
+            mix(mix(h3(i+vec3(0,0,1)).x,h3(i+vec3(1,0,1)).x,f.x),mix(h3(i+vec3(0,1,1)).x,h3(i+vec3(1,1,1)).x,f.x),f.y),f.z);}`;
+// decode the quantised rest pose (and breathe) before three.js applies the skeleton
+const vertex=(sh,normals)=>{
+ sh.uniforms=Object.assign(sh.uniforms,U);
+ sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>
+ attribute vec4 aCol; attribute vec4 aM; uniform float uBreath; uniform vec3 uLo,uSize; varying vec3 vRest;varying vec3 vC;varying vec4 vMm;`);
+ const P='vec3 transformed=uLo+position*uSize; vRest=transformed; vC=aCol.rgb*aCol.rgb; vMm=aM; transformed+=normalize(normal)*uBreath*.04*aM.w;';
+ if(normals) sh.vertexShader=sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(normal);').replace('#include <begin_vertex>',P);
+ else sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',P);
+};
+const skin=new THREE.MeshPhysicalMaterial({clearcoat:1,clearcoatRoughness:.08,roughness:.6,specularIntensity:.6});
+skin.onBeforeCompile=sh=>{
+ vertex(sh,true);
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+ varying vec3 vRest;varying vec3 vC;varying vec4 vMm;float gH,gId,gScal;
+ ${NOISE}`)
+ .replace('#include <color_fragment>',`
+ gId=floor(vMm.x*255.+.5); gScal=vMm.z;
+ float px=length(fwidth(vRest));
+ vec3 wp=vRest+(vec3(vn(vRest*9.),vn(vRest*9.+5.),vn(vRest*9.+11.))-.5)*.05;
+ float fade=clamp(1.6-px*24.*1.6,0.,1.);
+ float e=fade>0.?smoothstep(0.,.22,cells(wp*24.)):.8; e=mix(.8,e,fade);
+ float pore=vn(vRest*62.)*clamp(1.5-px*60.,0.,1.);
+ gH=e*gScal*.011+pore*.0012*(gId<.5?1.:.4);
+ diffuseColor.rgb=vC*(1.-(1.-e)*gScal*.38)*(.93+.14*vn(vRest*13.));`)
+ .replace('#include <roughnessmap_fragment>','float roughnessFactor=vMm.y;')
+ .replace('#include <normal_fragment_maps>',`
+ { vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition); vec3 r1=cross(sy,normal),r2=cross(normal,sx); float det=dot(sx,r1)*faceDirection;
+   vec3 g=sign(det)*(dFdx(gH)*r1+dFdy(gH)*r2); normal=normalize(abs(det)*normal-g); }`)
+ .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
+ material.clearcoat = gId>2.5&&gId<3.5 ? 1. : (gId<.5 ? smoothstep(.40,.22,vMm.y)*.35 : (gId<1.5?.35:0.));`)
+ .replace('#include <emissivemap_fragment>',`
+ if(gId>3.5&&gId<4.5) totalEmissiveRadiance+=vC*.16;
+ if(gId>2.5&&gId<3.5) totalEmissiveRadiance+=vC*.30;`);
+};
+const spit=new THREE.MeshPhysicalMaterial({color:0xd8e4e0,roughness:.05,transparent:true,opacity:.38,depthWrite:false});
+spit.onBeforeCompile=sh=>vertex(sh,true);
+const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});depth.onBeforeCompile=sh=>vertex(sh,false);
+
+const zUp=new THREE.Group();zUp.rotation.x=-Math.PI/2;scene.add(zUp);   // the animal is modelled Z-up, facing +X
+const B={},REST={};let mesh=null;
+async function loadCreature(){
+ const res=await fetch('model.txt'); if(!res.ok) throw new Error('model '+res.status);
+ const bin=atob(await res.text()),zipped=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) zipped[i]=bin.charCodeAt(i);
+ const buf=await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const hl=new Uint32Array(buf,0,1)[0],H=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl)));
+ U.uLo.value.fromArray(H.lo);U.uSize.value.fromArray(H.hi).sub(U.uLo.value);
+ let o=4+hl; const take=(T,n)=>{const a=new T(buf,o,n);o+=a.byteLength;return a};
+ const nv=H.nv,pos=take(Uint16Array,nv*4),nrm=take(Int8Array,nv*4),col=take(Uint8Array,nv*4),m=take(Uint8Array,nv*4),
+   si=take(Uint8Array,nv*4),sw=take(Uint8Array,nv*4),idx=take(Uint32Array,H.ni);
+ const g=new THREE.BufferGeometry();
+ const il=(A)=>new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(A,4),3,0,true);
+ g.setAttribute('position',il(pos));g.setAttribute('normal',il(nrm));
+ g.setAttribute('aCol',new THREE.BufferAttribute(col,4,true));g.setAttribute('aM',new THREE.BufferAttribute(m,4,true));
+ g.setAttribute('skinIndex',new THREE.BufferAttribute(si,4));g.setAttribute('skinWeight',new THREE.BufferAttribute(sw,4,true));
+ g.setIndex(new THREE.BufferAttribute(idx,1));g.addGroup(0,H.ni-H.ns,0);g.addGroup(H.ni-H.ns,H.ns,1);
+ g.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,0,3),12);g.boundingBox=new THREE.Box3(new THREE.Vector3(-9,-4,-1),new THREE.Vector3(8,4,8));
+ mesh=new THREE.SkinnedMesh(g,[skin,spit]);mesh.customDepthMaterial=depth;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;
+ const list=[];
+ for(const [name,parent,at] of H.bones){const b=new THREE.Bone();b.name=name;B[name]=b;REST[name]=new THREE.Vector3(...at);
+   if(parent){b.position.copy(REST[name]).sub(REST[parent]);B[parent].add(b);}else{b.position.copy(REST[name]);mesh.add(b);}list.push(b);}
+ zUp.add(mesh);scene.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(list));
+}
+
+// ---------- animation ----------
+const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),AX=V3(1,0,0),AY=V3(0,1,0),AZ=V3(0,0,1);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+const lerp=(a,b,t)=>a+(b-a)*t,TAU=Math.PI*2;
+const qx=new THREE.Quaternion(),qy=new THREE.Quaternion(),qz=new THREE.Quaternion();
+// roll about +x, pitch about +y (positive = nose down), yaw about +z (positive = turn left)
+function rot(name,pitch=0,yaw=0,roll=0){B[name].quaternion.copy(qz.setFromAxisAngle(AZ,yaw)).multiply(qy.setFromAxisAngle(AY,pitch)).multiply(qx.setFromAxisAngle(AX,roll));}
+function curve(x,pts){if(x<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const[a,p]=pts[i-1],[b,q]=pts[i];return lerp(p,q,smooth(a,b,x));}return pts[pts.length-1][1];}
+
+const CYCLE=1.7,DUTY=.64,STRIDE=2.3,LIFT=.62,SPEED=STRIDE/(DUTY*CYCLE),ROARLEN=4.6;
+const S={phase:.1,walk:1,dist:0,roarAt:-99,t:0,steps:[]};
+let wantWalk=true;
+
+function footPath(u,g,neutral,out){
+ const half=STRIDE*g/2;
+ if(u<DUTY){const k=u/DUTY;out.x=neutral+half-2*half*k;out.z=0;out.ankle=(-.12*(1-smooth(0,.25,k))+.62*smooth(.58,1,k))*g;out.toe=0;}
+ else{const m=(u-DUTY)/(1-DUTY),m2=m*m,m3=m2*m,T=-2*half*(1-DUTY)/DUTY;
+  out.x=neutral+(2*m3-3*m2+1)*-half+(m3-2*m2+m)*T+(-2*m3+3*m2)*half+(m3-m2)*T;
+  out.z=LIFT*g*Math.pow(Math.sin(Math.PI*m),1.15)*(1-.25*m);
+  out.ankle=curve(m,[[0,.62],[.3,.80],[.72,.05],[1,-.12]])*g;
+  out.toe=curve(m,[[0,0],[.32,.95],[.62,.35],[.86,-.22],[1,0]])*g;}
+ return out;}
+const frameQ=(dir,pole,q)=>{const x=dir.clone().normalize(),z=pole.clone().addScaledVector(x,-pole.dot(x)).normalize(),y=z.clone().cross(x);
+ return q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));};
+function aim(dir0,pole0,dir1,pole1){const a=frameQ(dir0,pole0,new THREE.Quaternion()),b=frameQ(dir1,pole1,new THREE.Quaternion());return b.multiply(a.invert());}
+const foot={};
+function leg(side,u,g,rootPos,rootQ,stagger){
+ const s=side==='R'?-1:1,hip0=REST['thigh'+side],knee0=REST['shin'+side],ank0=REST['meta'+side],ball0=REST['foot'+side];
+ footPath(u,g,ball0.x+stagger,foot);
+ const ball=V3(foot.x,s*lerp(Math.abs(ball0.y),.70,g),ball0.z+foot.z);
+ const hip=hip0.clone().sub(REST.root).applyQuaternion(rootQ).add(rootPos);
+ const ankle=ank0.clone().sub(ball0).applyAxisAngle(AY,foot.ankle).add(ball);
+ const L1=knee0.distanceTo(hip0),L2=ank0.distanceTo(knee0),dir=ankle.clone().sub(hip);
+ const d=clamp(dir.length(),Math.abs(L1-L2)+.01,L1+L2-.015);dir.normalize();ankle.copy(hip).addScaledVector(dir,d);
+ const pole=V3(1,s*.16,.1),perp=pole.clone().addScaledVector(dir,-pole.dot(dir)).normalize(),a=(L1*L1-L2*L2+d*d)/(2*d);
+ const knee=hip.clone().addScaledVector(dir,a).addScaledVector(perp,Math.sqrt(Math.max(0,L1*L1-a*a)));
+ const P0=V3(1,s*.16,.1);
+ const qT=aim(knee0.clone().sub(hip0),P0,knee.clone().sub(hip),pole),qS=aim(ank0.clone().sub(knee0),P0,ankle.clone().sub(knee),pole);
+ const qM=aim(ball0.clone().sub(ank0),P0,ball.clone().sub(ankle),pole),qF=new THREE.Quaternion().setFromAxisAngle(AY,foot.toe);
+ B['thigh'+side].quaternion.copy(rootQ.clone().invert().multiply(qT));
+ B['shin'+side].quaternion.copy(qT.clone().invert().multiply(qS));
+ B['meta'+side].quaternion.copy(qS.clone().invert().multiply(qM));
+ B['foot'+side].quaternion.copy(qM.clone().invert().multiply(qF));
+}
+
+function animate(time,dt,onStep,onRoar){
+ S.t=time;U.uTime.value=time;
+ const rt=time-S.roarAt,roaring=rt>=0&&rt<ROARLEN;
+ // roar envelopes: plant and inhale, then thrust and bellow, then settle
+ const inhale=roaring?curve(rt,[[0,0],[.75,1],[1.05,0]]):0;
+ const R=roaring?curve(rt,[[0,0],[.8,0],[1.15,1],[3.4,.9],[4.4,0]]):0;
+ if(roaring&&rt>=.95&&rt-dt<.95)onRoar();
+ const target=(wantWalk&&!(roaring&&rt<3.7))?1:0;
+ S.walk+=clamp(target-S.walk,-dt*1.25,dt*.8);
+ const g=S.walk,w=smooth(0,1,g);
+ const prev=S.phase;
+ if(g>.001)S.phase+=dt/CYCLE;
+ const p=S.phase,c=(p-.07)*TAU;
+ S.dist+=SPEED*g*dt;
+ // footfalls: right leg strikes on whole phases, left on half phases
+ if(g>.45){if(Math.floor(p)!==Math.floor(prev))onStep(-1);if(Math.floor(p+.5)!==Math.floor(prev+.5))onStep(1);}
+ const breathe=Math.sin(time*1.9),shake=R*Math.sin(time*46),jit=R*Math.sin(time*29);
+ U.uBreath.value=breathe*(1-R)*.8+inhale*2.2+R*.7;
+
+ const rootPos=REST.root.clone();
+ rootPos.z+=-.11*w-.085*w*Math.cos(2*c)-.20*inhale-.14*R+.012*breathe*(1-w);
+ rootPos.y+=-.13*w*Math.sin(c);
+ rootPos.x+=-.14*inhale+.24*R;
+ const rootQ=new THREE.Quaternion().setFromAxisAngle(AZ,.065*w*Math.cos(TAU*p))
+   .multiply(qy.setFromAxisAngle(AY,.022*w*Math.sin(2*c)-.05*inhale+.085*R))
+   .multiply(qx.setFromAxisAngle(AX,-.04*w*Math.sin(c)));
+ B.root.position.copy(rootPos);B.root.quaternion.copy(rootQ);
+ const stagger=(1-w)*.42;
+ leg('R',((p%1)+1)%1,w,rootPos,rootQ,stagger);
+ leg('L',(((p+.5)%1)+1)%1,w,rootPos,rootQ,-stagger);
+
+ const tw=-.055*w*Math.cos(TAU*p),look=(1-w)*(1-R)*(1-inhale)*Math.sin(time*.45);
+ rot('spine1',-.01*w*Math.sin(2*c),tw*.6,.015*w*Math.sin(c));
+ rot('chest',-.015*inhale+.01*breathe*(1-w),tw,0);
+ // neck: low stalking carriage, rears back on the inhale, drives forward on the roar
+ rot('neck1',.11*w+.018*w*Math.sin(2*c+.6)-.24*inhale+.22*R,.07*look+.03*R*Math.sin(time*5.5),0);
+ rot('neck2',.04*w-.18*inhale+.07*R,.08*look+.05*R*Math.sin(time*5.5-.5),0);
+ rot('head',-.12*w-.026*w*Math.sin(2*c)+.30*inhale-.44*R+.014*jit,.10*look+.085*R*Math.sin(time*7.3),.05*R*Math.sin(time*4.1));
+ const snarl=(1-R)*Math.pow(Math.max(0,Math.sin(time*.9)),12)*.2;
+ rot('jaw',lerp(-.45+.035*breathe+snarl,.24+.028*Math.sin(time*33),R)-.10*inhale);
+ for(let i=1;i<=5;i++){
+  const sway=-.075*w*Math.cos(TAU*p-i*.75)+.045*(1-w)*Math.sin(time*1.1-i*.7)+.06*R*Math.sin(time*9-i*1.1);
+  rot('tail'+i,.018*w*Math.sin(2*c-i*.7)+(i<4?.055:.02)*R-.035*inhale*(i<3?1:0),sway,0);}
+ for(const [side,s] of[['R',-1],['L',1]]){
+  const swing=.16*w*Math.sin(TAU*p+(s<0?Math.PI:0));
+  rot('uarm'+side,swing+.25*inhale-.42*R+.02*breathe,s*.10*R,s*.34*R);
+  rot('farm'+side,-.10*w*Math.cos(TAU*p)+.18*inhale-.30*R+.05*shake,0,0);
+  rot('hand'+side,.12*w*Math.sin(2*c)+.20*R+.10*jit,0,s*.15*R);}
+ rot('wattle',.20*w*Math.sin(2*c-1.3)-.55*R+.05*breathe+.22*R*Math.sin(time*17),0,.10*w*Math.sin(c-1)+.16*R*Math.sin(time*13));
+ return {R,g,w};
+}
+
+// ---------- sound ----------
+let ac=null,master=null,rainGain=null,buffers={},soundOn=false;
+async function initAudio(){
+ if(ac)return; ac=new (window.AudioContext||window.webkitAudioContext)();
+ master=ac.createDynamicsCompressor();master.connect(ac.destination);
+ for(const n of['roar','step','rain']){const r=await fetch(n+'.mp3');buffers[n]=await ac.decodeAudioData(await r.arrayBuffer());}
+ const src=ac.createBufferSource();src.buffer=buffers.rain;src.loop=true;rainGain=ac.createGain();rainGain.gain.value=0;src.connect(rainGain).connect(master);src.start();
+}
+function play(name,vol=1,rate=1){if(!soundOn||!buffers[name])return;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=buffers[name];s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(master);s.start();}
+function mixRain(){if(rainGain)rainGain.gain.value=soundOn&&rain.visible?.22:0;}
+async function setSound(v){soundOn=v;$('#sound').setAttribute('aria-pressed',v);
+ if(v){try{await initAudio();await ac.resume();}catch(e){console.warn(e)}}mixRain();}
+
+// ---------- jungle ----------
+let seed=7;const R=(a=0,b=1)=>a+(b-a)*((seed=(seed*16807)%2147483647)/2147483647);
+const hash=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
+const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);
+ return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v};
+const fbm=(x,y)=>noise(x,y)*.55+noise(x*2.3,y*2.3)*.3+noise(x*5.1,y*5.1)*.15;
+const tile=(fn)=>{const cv=document.createElement('canvas');cv.width=cv.height=512;const cx=cv.getContext('2d'),im=cx.createImageData(512,512);
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){ // periodic noise so the tile repeats without seams
+  const wx=x/512,wy=y/512,a=fbm(x/38,y/38),b=fbm((x-512)/38,y/38),c=fbm(x/38,(y-512)/38),d=fbm((x-512)/38,(y-512)/38);
+  const n=(a*(1-wx)+b*wx)*(1-wy)+(c*(1-wx)+d*wx)*wy;im.data.set(fn(n,x,y),(y*512+x)*4);}
+ cx.putImageData(im,0,0);const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(7,7);return t;};
+const groundTex=tile(n=>{const r=n<.44?62:n<.52?62+(n-.44)*2100:235;return[r,r,r,255]});
+const colorTex=tile((n,x,y)=>{const m=Math.max(0,Math.min(1,(n-.3)*2.2)),k=.82+.36*hash(x,y);return[(34+40*m)*k,(29+36*m)*k,(23+20*m)*k,255]});
+colorTex.colorSpace=THREE.SRGBColorSpace;
+{const g=new THREE.PlaneGeometry(140,140);g.rotateX(-Math.PI/2);
+ const m=new THREE.Mesh(g,new THREE.MeshPhysicalMaterial({map:colorTex,roughnessMap:groundTex,roughness:1,specularIntensity:.3,envMapIntensity:.5}));m.receiveShadow=true;scene.add(m);}
+function fern(){const v=[];const n=8+Math.floor(R(0,5));
+ for(let j=0;j<n;j++){const az=j/n*6.283+R(-.3,.3),len=R(.8,1.5),lift=R(.6,1.35),dx=Math.cos(az),dz=Math.sin(az);
+  const P=t=>{const r=len*t*Math.cos(lift*(1-t*.6));return new THREE.Vector3(dx*r,len*(Math.sin(lift)*t-.62*t*t),dz*r)};
+  const side=new THREE.Vector3(-dz,0,dx);
+  for(let k=1;k<18;k++){const t=k/18,p=P(t),q=P(t+1/18),tg=q.clone().sub(p).normalize(),l=.25*len*Math.sin(Math.PI*Math.min(t*.9+.08,1));
+   for(const s of[-1,1]){const tip=p.clone().addScaledVector(side,s*l).addScaledVector(tg,l*.55);tip.y-=l*.28;
+    const mid=p.clone().addScaledVector(side,s*l*.5).addScaledVector(tg,l*.45);v.push(...p,...mid,...tip,...p,...tip,...p.clone().addScaledVector(side,s*l*.4));}
+   v.push(p.x+side.x*.01,p.y,p.z+side.z*.01,q.x,q.y,q.z,p.x-side.x*.01,p.y,p.z-side.z*.01);}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g;}
+const dummy=new THREE.Object3D(),clearNear={value:0},props=[];
+const SPAN=130;
+function scatter(geo,mat,count,place){const m=new THREE.InstancedMesh(geo,mat,count);let n=0,guard=0;const list=[];
+ while(n<count&&guard++<9999){if(place(dummy)){dummy.updateMatrix();list.push(dummy.matrix.clone());m.setMatrixAt(n++,dummy.matrix);}}
+ m.count=n;m.receiveShadow=true;m.frustumCulled=false;scene.add(m);props.push([m,list]);return m;}
+const mt=new THREE.Matrix4();
+// the animal walks on the spot and the jungle slides past it, wrapping far off in the fog
+function scroll(dist){for(const [m,list] of props){for(let i=0;i<list.length;i++){mt.copy(list[i]);const x=mt.elements[12];
+   mt.elements[12]=((x-dist+SPAN/2)%SPAN+SPAN)%SPAN-SPAN/2;m.setMatrixAt(i,mt);}m.instanceMatrix.needsUpdate=true;}
+ groundTex.offset.x=colorTex.offset.x=(dist/20)%1;}
+const nearCam=(x,z)=>x>1&&z>1.6&&Math.abs(Math.atan2(z,x)-.82)<.42&&Math.hypot(x,z)<26;
+for(let k=0;k<4;k++){scatter(fern(),new THREE.MeshStandardMaterial({color:new THREE.Color(.022+k*.008,.070+k*.012,.016),roughness:.5,side:THREE.DoubleSide}),330,d=>{
+ const x=R(-65,65),z=R(-30,22);if(Math.abs(z)<2.1)return false;const near=nearCam(x,z);if(near&&R()<.75)return false;
+ const s=R(.5,1.3)*(Math.hypot(x,z)>11&&!near?1.4:.85)*(near?.6:1);d.position.set(x,-.08,z);d.rotation.set(R(-.12,.12),R(0,6.28),R(-.12,.12));d.scale.setScalar(s);return true;});}
+{ const g=new THREE.CylinderGeometry(.38,.62,26,28,60,true);g.translate(0,13,0);const p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);
+  const k=1+.3*(noise(Math.cos(a)*5+9,Math.sin(a)*5+y*.5)-.5)+.14*(noise(a*14,y*2.5)-.5)+1.3*Math.exp(-y*1.7);p.setX(i,x*k);p.setZ(i,z*k);}
+ g.computeVertexNormals();
+ const bark=new THREE.MeshStandardMaterial({color:new THREE.Color(.026,.020,.014),roughness:.95});
+ bark.onBeforeCompile=sh=>{sh.uniforms.uNear=clearNear;sh.fragmentShader=sh.fragmentShader
+  .replace('#include <common>','#include <common>\nuniform float uNear;')
+  .replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(length(vViewPosition.xz)<uNear) discard;');};
+ scatter(g,bark,230,d=>{
+  const x=R(-65,65),z=R(-48,40);if(Math.abs(z)<9||(z>0&&z<22))return false;
+  d.position.set(x,-.3,z);d.rotation.set(R(-.05,.05),R(0,6.28),R(-.05,.05));const s=R(.45,1.25);d.scale.set(s,R(.8,1.3),s);return true;});}
+const rain=(()=>{const n=5000,p=[],e=[];for(let i=0;i<n;i++){const x=R(-20,22),y=R(0,14),z=R(-16,20);p.push(x,y,z,x,y,z);e.push(0,1);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('end',new THREE.Float32BufferAttribute(e,1));
+ const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:U.uTime},
+  vertexShader:'attribute float end;uniform float t;void main(){vec3 p=position;p.y=mod(p.y-t*13.,14.)+end*.32;p.x+=end*.04;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+  fragmentShader:'void main(){gl_FragColor=vec4(.55,.72,.80,.14);}'});
+ const l=new THREE.LineSegments(g,m);l.frustumCulled=false;scene.add(l);return l;})();
+
+// ---------- splashes ----------
+const splash=(()=>{const N=14,M=70,pos=new Float32Array(N*M*3).fill(-99),vel=[],born=new Array(N).fill(-9);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ const pts=new THREE.Points(g,new THREE.PointsMaterial({color:0x9fc0cc,size:.045,transparent:true,opacity:.55,depthWrite:false}));pts.frustumCulled=false;scene.add(pts);
+ const rings=Array.from({length:N},()=>{const m=new THREE.Mesh(new THREE.RingGeometry(.86,1,40),new THREE.MeshBasicMaterial({color:0x9fc0cc,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));
+   m.rotation.x=-Math.PI/2;m.position.y=.02;scene.add(m);return m;});
+ let next=0;
+ return{add(x,z,time){const k=next++%N;born[k]=time;rings[k].position.set(x,.02,z);
+   for(let i=0;i<M;i++){const a=Math.random()*TAU,sp=.5+Math.random()*2.2,j=(k*M+i)*3;pos[j]=x+Math.cos(a)*.3;pos[j+1]=.03;pos[j+2]=z+Math.sin(a)*.3;
+     vel[k*M+i]=[Math.cos(a)*sp,.6+Math.random()*2.6,Math.sin(a)*sp];}},
+  update(time,dt,drift){for(let k=0;k<N;k++){const age=time-born[k],ring=rings[k];
+     ring.position.x-=drift;const r=.3+age*2.6;ring.scale.set(r,r,1);ring.material.opacity=age<.8&&age>=0?.3*(1-age/.8):0;
+     for(let i=0;i<M;i++){const v=vel[k*M+i];if(!v)continue;const j=(k*M+i)*3;v[1]-=9.8*dt;pos[j]+=v[0]*dt-drift;pos[j+1]+=v[1]*dt;pos[j+2]+=v[2]*dt;if(pos[j+1]<0){pos[j+1]=-99;vel[k*M+i]=null;}}}
+   g.attributes.position.needsUpdate=true;}};})();
+
+// ---------- roar ----------
+function roar(){if(!mesh||S.t-S.roarAt<ROARLEN)return;S.roarAt=S.t;}
+$('#roar').onclick=()=>{if(!soundOn&&!ac)setSound(true);roar();};
+
+// ---------- views & controls ----------
+const VIEWS={full:[[11.8,2.4,12.2],[0,2.8,0]],head:[[10.6,3.9,5.4],[4.6,4.2,0]],side:[[-.4,3.3,20],[-.4,2.7,0]]};
+let move=null,view='full';
+function fit(){camera.fov=32+Math.max(0,1.2-camera.aspect)*27;camera.updateProjectionMatrix();}
+function go(name,snap){view=name;fit();const [p,t]=VIEWS[name],k=Math.pow(Math.max(1,1.25/camera.aspect),.36);
+ const T=new THREE.Vector3(...t),P=new THREE.Vector3(...p).sub(T).multiplyScalar(k).add(T);
+ if(snap){camera.position.copy(P);controls.target.copy(T);}else move={P,T};}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>go(b.dataset.view));
+controls.addEventListener('start',()=>move=null);
+const toggle=(el,fn)=>el.onclick=()=>{const v=el.getAttribute('aria-pressed')!=='true';el.setAttribute('aria-pressed',v);fn(v)};
+toggle($('#spin'),v=>controls.autoRotate=v);controls.autoRotateSpeed=1.2;
+toggle($('#rain'),v=>{rain.visible=v;mixRain();});
+toggle($('#walk'),v=>wantWalk=v);
+$('#sound').onclick=()=>setSound(!soundOn);
+const gal=$('#gallery'),strip=$('#strip');
+$('#stills').onclick=()=>gal.classList.add('open');$('#close').onclick=()=>gal.classList.remove('open');
+const page=d=>strip.scrollBy({left:d*strip.clientWidth,behavior:'smooth'});
+$('#prev').onclick=()=>page(-1);$('#next').onclick=()=>page(1);
+addEventListener('keydown',e=>{if(!gal.classList.contains('open'))return;if(e.key==='Escape')gal.classList.remove('open');if(e.key==='ArrowLeft')page(-1);if(e.key==='ArrowRight')page(1);});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);go(view,true)});
+
+go('full',true);
+const headPos=V3(),lastHead=V3();let haveHead=false,shakeAmp=0;
+function step(time,dt){
+ if(!mesh)return renderer.render(scene,camera);
+ const before=S.dist;
+ const {R}=animate(time,dt,side=>{
+   const x=REST['footR'].x+STRIDE*S.walk/2+.4,z=-side*.70;splash.add(x,z,time);
+   S.steps.push(time);play('step',.55*S.walk,.92+Math.random()*.16);shakeAmp=Math.max(shakeAmp,.028);
+ },()=>{play('roar',1);S.roarSoundAt=time;});
+ scroll(S.dist);splash.update(time,dt,S.dist-before);
+ // in the head view the camera rides along with the skull
+ scene.updateMatrixWorld();B.head.getWorldPosition(headPos);
+ if(view==='head'&&haveHead&&!move){const d=headPos.clone().sub(lastHead).multiplyScalar(.85);camera.position.add(d);controls.target.add(d);}
+ lastHead.copy(headPos);haveHead=true;
+ if(move){const k=1-Math.pow(.002,dt);camera.position.lerp(move.P,k);controls.target.lerp(move.T,k);if(camera.position.distanceTo(move.P)<.02)move=null;}
+ controls.update();clearNear.value=camera.position.distanceTo(controls.target)+3;
+ shakeAmp=Math.max(0,shakeAmp-dt*.12);
+ const a=R*.045+shakeAmp,o=V3(Math.sin(time*47)*a*.6,Math.sin(time*59)*a,0);camera.position.add(o);renderer.render(scene,camera);camera.position.sub(o);
+}
+try{await loadCreature();$('#load').remove();}catch(e){$('#load').textContent='The model could not load. Open the rendered stills instead.';console.error(e);}
+// hooks used to test and film the page with its own clock
+let prev=null,clock=0;
+window.__api={step:(t,dt)=>step(t,dt),stop:()=>renderer.setAnimationLoop(null),go,roar,S,camera,controls,setRate:r=>renderer.setPixelRatio(r),
+ draw:()=>renderer.domElement.toDataURL('image/jpeg',.93),audio:()=>({state:ac&&ac.state,loaded:Object.keys(buffers),on:soundOn}),walk:v=>wantWalk=v,view:v=>view=v};
+renderer.setAnimationLoop(ms=>{const now=ms/1000,dt=prev===null?0:Math.min(.05,now-prev);prev=now;clock+=dt;step(clock,dt);});
+</script>
+</body>
+</html>

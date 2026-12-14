@@ -1,0 +1,8 @@
+__pycache__/
+*.so
+*.npz
+*.png
+*.log
+events.json
+video_silent.mp4
+node_modules/
